@@ -1,4 +1,4 @@
-FROM node:lts-alpine AS build-step
+FROM node:20-alpine AS build-step
 ARG DYNAMIC_CONFIG=true
 ARG SB_CONFIG=""
 ENV DYNAMIC_CONFIG="${DYNAMIC_CONFIG}"
@@ -11,9 +11,10 @@ RUN apk add --no-cache git
 
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY . .
-RUN [ "${DYNAMIC_CONFIG}" == "true" ] && sed -i 's/<!--RC//;s/RC-->//' index.html
+RUN npm run prepare:assets
+RUN if [ "${DYNAMIC_CONFIG}" = "true" ]; then sed -i 's/<!--RC//;s/RC-->//' index.html; fi
 RUN npm run build
 
 

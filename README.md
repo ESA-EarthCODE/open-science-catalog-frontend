@@ -1,6 +1,8 @@
 # Open Science Catalogue (OSC) Frontend
 
-A lightweight, **100% Vanilla JavaScript & Web Components** frontend for the European Space Agency's (ESA) **Open Science Catalogue (OSC)** that integrates **STAC Browser** as a native Web Component (`<stac-browser>`) alongside custom OSC views (Landing Page, Search, Metrics, FAIR Principles, and FAIR Preview).
+Official frontend for the European Space Agency's (ESA) **Open Science Catalogue (OSC)** — live at **[https://opensciencedata.esa.int](https://opensciencedata.esa.int)**.
+
+A lightweight, **100% Vanilla JavaScript & Web Components** frontend that integrates **STAC Browser** as a native Web Component (`<stac-browser>`) alongside custom OSC views (Landing Page, Search, Metrics, FAIR Principles, and FAIR Preview).
 
 > **⚠️ Project Status: Experimental Rewrite / Port**  
 > This repository is a rewrite and port of the previous frontend located at [**`EOEPCA/open-science-catalog-stac-browser`**](https://github.com/EOEPCA/open-science-catalog-stac-browser).  
@@ -113,7 +115,15 @@ docker run -p 8080:8080 \
 
 ## CI/CD Workflows (`.github/workflows/`)
 
-- **`ci.yml`:** Runs on push and pull requests to `main` and `develop`. Builds the bundle and executes the Playwright E2E test suite.
-- **`deploy-gh-pages.yml`:** Runs on pushes to `develop` / `main` (and manual `workflow_dispatch`). Builds the static site with SPA fallback (`404.html`) and deploys to GitHub Pages.
-- **`deploy-main.yaml`:** Runs on pushes targeting tags (`*`). Builds the Docker image and publishes it to GitHub Container Registry (`ghcr.io/esa-earthcode/open-science-catalog-frontend:<tag>`).
-- **`deploy-dev.yaml`:** Runs on pushes to all branches except `main`. Builds the development Docker image tagged with version, branch, and timestamp (`ghcr.io/esa-earthcode/open-science-catalog-frontend:v<version>-<branch>.<timestamp>`) and publishes it to GitHub Container Registry (`ghcr.io`).
+- **`ci.yml`:** Runs on pushes to `main`, all pull requests, and manual `workflow_dispatch`. Prepares external assets, builds the production bundle, and executes the Playwright Chromium E2E test suite.
+- **`deploy-testing.yml`:** On-demand preview deployment to the shared internal **Testing** environment—triggered when a collaborator applies the `deploy:testing` label to any PR (including fork PRs) or via `workflow_dispatch`. Builds and publishes `ghcr.io/esa-earthcode/open-science-catalog-frontend:testing-<timestamp>`.
+- **`release.yml`:** Manual `workflow_dispatch` release pipeline on `main` or `hotfix/*`:
+  - **`prerelease` mode:** Cuts `vX.Y.Z-rc.N`, builds and publishes `ghcr.io/esa-earthcode/open-science-catalog-frontend:vX.Y.Z-rc.N`, creates a GitHub Pre-release with `git-cliff` notes, and auto-deploys to the internal **Staging** environment.
+  - **`promote` mode:** Performs a **zero-rebuild** GHCR OCI manifest retag from `vX.Y.Z-rc.N` to `vX.Y.Z` (and `:latest`), updates `CHANGELOG.md`, creates the official GitHub `Latest` Release, and auto-deploys to **Production** ([https://opensciencedata.esa.int](https://opensciencedata.esa.int)).
+
+---
+
+## Contributing & Agent Documentation
+
+- **[Contributing Guide (`CONTRIBUTING.md`)](./CONTRIBUTING.md):** Local development, `deploy:testing` PR previews, Conventional Commits, Squash Merging, and the Staging RC → Production release promotion & hotfix workflow.
+- **[AI Agent Guidelines (`AGENTS.md`)](./AGENTS.md):** Architecture rules, Vanilla Web Components conventions, verification steps, and repository constraints for AI coding agents.
