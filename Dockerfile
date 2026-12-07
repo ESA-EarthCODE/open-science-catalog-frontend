@@ -1,4 +1,4 @@
-FROM node:20-alpine AS build-step
+FROM node:25-alpine AS build-step
 ARG DYNAMIC_CONFIG=true
 ARG SB_CONFIG=""
 ENV DYNAMIC_CONFIG="${DYNAMIC_CONFIG}"
