@@ -105,3 +105,26 @@ If `main` / Staging currently holds an unapproved `v4.1.0-rc.N` and Production (
    - Run `mode: prerelease` (`bump: patch`) to cut `v4.0.2-rc.1`.
    - Verify and run `mode: promote` on `hotfix/4.0.2` to publish `v4.0.2` to Production (leaving `:latest` and newer `main` release ordering intact).
 4. Cherry-pick the hotfix back to `main` and cut the next `-rc` on `main`.
+
+---
+
+## 5. Security Auditing & Dependency Updates
+
+### A. Grouped Dependabot Updates (`.github/dependabot.yml`)
+To keep container base images, npm packages, and GitHub Actions patched with low maintenance overhead:
+- **Docker (`weekly`, `chore(deps)`):** Checks `Dockerfile` weekly for patched `node` and `nginx-unprivileged` Alpine base image tags.
+- **npm (`monthly`, `chore(deps)`):** Bundles routine `minor` and `patch` updates into a single monthly `npm-minor-and-patch` Pull Request, while GitHub **Dependabot security updates** still open immediate PRs for security advisories.
+- **GitHub Actions (`monthly`, `ci(deps)`):** Bundles workflow action updates into a single monthly `github-actions` Pull Request.
+
+### B. Automated Security Audit Workflow (`.github/workflows/security.yml`)
+The **Security Audit** workflow enforces runtime dependency and container security without slowing down copy or UI PRs:
+- **Path-Scoped + Weekly Schedule:** Runs on pushes/PRs touching `Dockerfile`, `package.json`, `package-lock.json`, or `.github/workflows/security.yml`, on a weekly schedule (**Mondays 06:00 UTC**), and via manual `workflow_dispatch`.
+- **Checks Enforced:**
+  1. `npm audit --omit=dev --audit-level=high` — Audits runtime production dependencies for `HIGH`/`CRITICAL` advisories (avoiding build-only `devDependencies` noise).
+  2. **Hardened Container Build & Trivy Scan** — Builds the production `nginx-unprivileged` Docker image (with `apk upgrade --no-cache` applied during build), uploads a Trivy SARIF report to **GitHub Security → Code scanning**, and fails the run if any fixable `HIGH` or `CRITICAL` OS/library CVE is detected.
+
+### C. Recommended GitHub Repository Security Settings
+Maintainers should ensure the following one-time toggles are enabled under **Settings → Code security**:
+- **Dependabot alerts** and **Dependabot security updates**
+- **Secret scanning** and **Push protection**
+- **CodeQL analysis** (*Default setup* for JavaScript/TypeScript)
