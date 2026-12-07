@@ -239,20 +239,23 @@ function initShell() {
       }
       nav.menuItems = items;
       if (nav.render) nav.render();
+      if ((window.scrollY || document.documentElement.scrollTop || 0) > 0) {
+        document.dispatchEvent(new Event("scroll"));
+      }
     }
     if (menu) {
       menu.menuItems = items;
       if (menu.render) menu.render();
     }
 
-    // Keep header wrapper height in sync with the real rendered height on mobile/resize
+    // Keep header wrapper height in sync with the real rendered non-sticky height on mobile/resize
     const updateHeaderHeight = () => {
       const navEl = document.getElementById("esa-navbar-el");
       const wrapperEl = document.getElementById("esa-header-wrapper");
       if (!navEl || !wrapperEl) return;
       const siteHeader = navEl.shadowRoot?.querySelector("#site-header");
       const esaHeader = document.querySelector("esa-header")?.shadowRoot?.querySelector("#esa-header");
-      if (siteHeader && esaHeader) {
+      if (siteHeader && esaHeader && !siteHeader.classList.contains("is-sticky")) {
         const hHeight = esaHeader.offsetHeight || (window.innerWidth < 640 ? 56 : 64);
         const nHeight = siteHeader.offsetHeight || 76;
         const total = hHeight + nHeight;
@@ -263,12 +266,31 @@ function initShell() {
 
     updateHeaderHeight();
 
-    const siteHeaderEl = nav?.shadowRoot?.querySelector("#site-header");
-    if (siteHeaderEl && typeof ResizeObserver !== "undefined") {
-      const ro = new ResizeObserver(updateHeaderHeight);
-      ro.observe(siteHeaderEl);
+    if (nav && !nav._headerResizeWired) {
+      nav._headerResizeWired = true;
+      window.addEventListener("resize", updateHeaderHeight, { passive: true });
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(updateHeaderHeight);
+        let observedHeader = null;
+        const observeCurrentSiteHeader = () => {
+          const current = nav.shadowRoot?.querySelector("#site-header");
+          if (current && current !== observedHeader) {
+            if (observedHeader) ro.unobserve(observedHeader);
+            observedHeader = current;
+            ro.observe(current);
+          }
+        };
+        observeCurrentSiteHeader();
+        if (nav.shadowRoot && typeof MutationObserver !== "undefined") {
+          const mo = new MutationObserver(() => {
+            observeCurrentSiteHeader();
+            updateHeaderHeight();
+          });
+          mo.observe(nav.shadowRoot, { childList: true });
+        }
+      }
     }
-    window.addEventListener("resize", updateHeaderHeight);
 
     if (nav?.shadowRoot) {
       const menuBtn = nav.shadowRoot.querySelector("#menu-open");

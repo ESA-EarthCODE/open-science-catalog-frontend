@@ -891,4 +891,137 @@ test.describe("Open Science Catalogue Frontend", () => {
       /\/external\/s3\.waw4-1\.cloudferro\.com\/EarthCODE\/Catalogs\/4datlantic-ohc\/collection$/
     );
   });
+
+  test("keeps STAC Browser sticky header and sidebar flush without gaps across scroll positions, mobile, and embed mode", async ({
+    page,
+  }) => {
+    const tallCatalog = {
+      ...mockProductsCatalog,
+      links: [
+        ...mockProductsCatalog.links,
+        ...Array.from({ length: 40 }, (_, idx) => ({
+          rel: "child",
+          href: `${CATALOG_BASE}/products/item-${idx}/collection.json`,
+          type: "application/json",
+          title: `Scrollable Test Dataset ${idx + 1}`,
+        })),
+      ],
+    };
+
+    await page.route(`${CATALOG_BASE}/products/catalog.json`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(tallCatalog),
+      });
+    });
+
+    const measureHeaderState = async (scrollY) => {
+      return await page.evaluate(async (y) => {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 350));
+        const wrapper = document.getElementById("esa-header-wrapper");
+        const siteHeader = document
+          .getElementById("esa-navbar-el")
+          ?.shadowRoot?.querySelector("#site-header");
+        const browser = document.querySelector("stac-browser");
+        const stacHeader = browser?.shadowRoot?.querySelector("#stac-browser > header");
+        const stacPage = stacHeader?.querySelector(".page");
+        const sidebar = browser?.shadowRoot?.querySelector("#sidebar");
+        return {
+          scrollY: window.scrollY,
+          wrapperBottom: wrapper ? Math.round(wrapper.getBoundingClientRect().bottom) : 0,
+          isSticky: !!siteHeader?.classList.contains("is-sticky"),
+          siteHeaderBottom: siteHeader ? Math.round(siteHeader.getBoundingClientRect().bottom) : 0,
+          stacHeaderTop: stacHeader ? Math.round(stacHeader.getBoundingClientRect().top) : null,
+          stacPageTop: stacPage ? Math.round(stacPage.getBoundingClientRect().top) : null,
+          hideSiteHeader: !!stacHeader?.classList.contains("hide-site-header"),
+          sidebarOffsetVar: browser?.style.getPropertyValue("--osc-sidebar-top-offset"),
+          sidebarPaddingTop: sidebar ? getComputedStyle(sidebar).paddingTop : null,
+        };
+      }, scrollY);
+    };
+
+    // 1. Desktop viewport (1280x800)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/products/catalog");
+    const browserEl = page.locator("stac-browser");
+    await expect(
+      browserEl.getByText("Scrollable Test Dataset 1", { exact: true })
+    ).toBeVisible({ timeout: 15000 });
+
+    const at0 = await measureHeaderState(0);
+    expect(at0.isSticky).toBe(false);
+    expect(Math.abs(at0.stacHeaderTop - at0.wrapperBottom)).toBeLessThanOrEqual(1);
+    expect(at0.sidebarOffsetVar).toBe(`${at0.wrapperBottom}px`);
+
+    const at100 = await measureHeaderState(100);
+    expect(at100.isSticky).toBe(false);
+    expect(Math.abs(at100.stacHeaderTop - at100.wrapperBottom)).toBeLessThanOrEqual(1);
+    expect(at100.sidebarOffsetVar).toBe(`${at100.wrapperBottom}px`);
+
+    const at300 = await measureHeaderState(300);
+    expect(at300.isSticky).toBe(false);
+    expect(at300.wrapperBottom).toBeLessThanOrEqual(0);
+    expect(Math.abs(at300.stacHeaderTop)).toBeLessThanOrEqual(1);
+    expect(at300.sidebarOffsetVar).toBe("0px");
+
+    const at600 = await measureHeaderState(600);
+    expect(at600.isSticky).toBe(true);
+    expect(at600.siteHeaderBottom).toBeGreaterThan(60);
+    expect(Math.abs(at600.stacHeaderTop - at600.siteHeaderBottom)).toBeLessThanOrEqual(1);
+    expect(at600.sidebarOffsetVar).toBe(`${at600.siteHeaderBottom}px`);
+
+    // Verify opening STAC Browser #sidebar offcanvas aligns cleanly below sticky navbar
+    await page.evaluate(() => {
+      const browser = document.querySelector("stac-browser");
+      const browseBtn = [
+        ...(browser?.shadowRoot?.querySelectorAll("header button") || []),
+      ].find((b) => b.textContent.includes("Browse") || b.title?.includes("Browse"));
+      browseBtn?.click();
+    });
+    const sidebarTopAt600 = await page.evaluate(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+      const browser = document.querySelector("stac-browser");
+      const offcanvasHeader = browser?.shadowRoot?.querySelector("#sidebar .offcanvas-header");
+      const top = offcanvasHeader ? Math.round(offcanvasHeader.getBoundingClientRect().top) : null;
+      browser?.shadowRoot?.querySelector("#sidebar .btn-close")?.click();
+      return top;
+    });
+    expect(Math.abs(sidebarTopAt600 - at600.siteHeaderBottom)).toBeLessThanOrEqual(1);
+
+    // 2. Mobile viewport (375x812)
+    await page.setViewportSize({ width: 375, height: 812 });
+    const mob0 = await measureHeaderState(0);
+    expect(Math.abs(mob0.stacHeaderTop - mob0.wrapperBottom)).toBeLessThanOrEqual(1);
+
+    const mob350 = await measureHeaderState(350);
+    expect(mob350.isSticky).toBe(false);
+    expect(mob350.hideSiteHeader).toBe(true);
+    expect(Math.abs(mob350.stacPageTop)).toBeLessThanOrEqual(1);
+
+    const mob600 = await measureHeaderState(600);
+    expect(mob600.isSticky).toBe(true);
+    expect(mob600.hideSiteHeader).toBe(true);
+    expect(Math.abs(mob600.stacPageTop - mob600.siteHeaderBottom)).toBeLessThanOrEqual(1);
+
+    // Scrolling slightly back up on mobile (>500) reveals .site flush below sticky navbar
+    const mob550 = await measureHeaderState(550);
+    expect(mob550.isSticky).toBe(true);
+    expect(mob550.hideSiteHeader).toBe(false);
+    expect(Math.abs(mob550.stacHeaderTop - mob550.siteHeaderBottom)).toBeLessThanOrEqual(1);
+
+    // 3. Embed mode (?embed=true) sticks at top: 0 across all scroll positions
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/products/catalog?embed=true");
+    await expect(
+      browserEl.getByText("Scrollable Test Dataset 1", { exact: true })
+    ).toBeVisible({ timeout: 15000 });
+
+    for (const y of [0, 100, 300, 600]) {
+      const emb = await measureHeaderState(y);
+      expect(Math.abs(emb.stacHeaderTop)).toBeLessThanOrEqual(1);
+      expect(emb.sidebarOffsetVar).toBe("0px");
+    }
+  });
 });
