@@ -221,6 +221,17 @@ function injectShadowEnhancements(browserEl) {
       #stac-browser > header.scrolled {
         background-color: #f8f9fa !important;
       }
+      :host(:not(.is-header-stuck)) #stac-browser > header.scrolled {
+        background-color: transparent !important;
+        border-bottom-color: transparent !important;
+        box-shadow: none !important;
+      }
+      :host(.has-sticky-navbar) #stac-browser > header {
+        transition: box-shadow 0.2s ease-in-out, top 0.25s ease;
+      }
+      #stac-browser #sidebar {
+        padding-top: var(--osc-sidebar-top-offset, var(--sb-header-margin, 0px)) !important;
+      }
       #stac-browser > header .site,
       #stac-browser > header .page {
         background: transparent !important;
@@ -258,6 +269,120 @@ function injectShadowEnhancements(browserEl) {
   }
 }
 
+let headerSyncInitialized = false;
+
+function computeHeaderOffsets() {
+  const scrollTop =
+    window.scrollY || document.documentElement.scrollTop || 0;
+  const query = new URLSearchParams(window.location.search);
+  const isEmbed =
+    query.get("embed") === "true" ||
+    document.body.classList.contains("is-embed");
+  if (isEmbed) {
+    return {
+      headerMargin: 0,
+      sidebarOffset: 0,
+      isSticky: false,
+      isHeaderStuck: scrollTop > 0,
+    };
+  }
+
+  const wrapperEl = document.getElementById("esa-header-wrapper");
+  if (!wrapperEl || getComputedStyle(wrapperEl).display === "none") {
+    return {
+      headerMargin: 0,
+      sidebarOffset: 0,
+      isSticky: false,
+      isHeaderStuck: scrollTop > 0,
+    };
+  }
+
+  const navEl = document.getElementById("esa-navbar-el");
+  const siteHeader = navEl?.shadowRoot?.querySelector("#site-header");
+  const isSticky = siteHeader
+    ? siteHeader.classList.contains("is-sticky")
+    : scrollTop > 500;
+
+  const stickyHeight = isSticky
+    ? Math.round(siteHeader?.offsetHeight || 76)
+    : 0;
+  const wrapperBottom = Math.max(
+    0,
+    Math.round(wrapperEl.getBoundingClientRect().bottom)
+  );
+
+  return {
+    headerMargin: isSticky ? stickyHeight : 0,
+    sidebarOffset: Math.max(wrapperBottom, stickyHeight),
+    isSticky,
+    isHeaderStuck: isSticky || (wrapperBottom <= 0 && scrollTop > 0),
+  };
+}
+
+export function syncStacHeaderOffset(targetEl) {
+  const browserEl = targetEl || document.querySelector("stac-browser");
+  if (!browserEl) return;
+
+  const { headerMargin, sidebarOffset, isSticky, isHeaderStuck } =
+    computeHeaderOffsets();
+  const marginVal = `${headerMargin}px`;
+  const sidebarVal = `${sidebarOffset}px`;
+
+  if (browserEl._lastHeaderMargin !== marginVal) {
+    browserEl._lastHeaderMargin = marginVal;
+    browserEl.style.setProperty("--sb-header-margin", marginVal);
+  }
+  if (browserEl._lastSidebarOffset !== sidebarVal) {
+    browserEl._lastSidebarOffset = sidebarVal;
+    browserEl.style.setProperty("--osc-sidebar-top-offset", sidebarVal);
+  }
+  browserEl.classList.toggle("has-sticky-navbar", isSticky);
+  browserEl.classList.toggle("is-header-stuck", isHeaderStuck);
+}
+
+function ensureHeaderOffsetSync() {
+  if (headerSyncInitialized) return;
+  headerSyncInitialized = true;
+
+  const onSync = () => syncStacHeaderOffset();
+  window.addEventListener("scroll", onSync, { passive: true });
+  window.addEventListener("resize", onSync, { passive: true });
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(onSync);
+    const wrapperEl = document.getElementById("esa-header-wrapper");
+    if (wrapperEl) ro.observe(wrapperEl);
+
+    let observedSiteHeader = null;
+    const bindSiteHeaderObserver = () => {
+      const navEl = document.getElementById("esa-navbar-el");
+      const siteHeader = navEl?.shadowRoot?.querySelector("#site-header");
+      if (siteHeader && siteHeader !== observedSiteHeader) {
+        if (observedSiteHeader) ro.unobserve(observedSiteHeader);
+        observedSiteHeader = siteHeader;
+        ro.observe(siteHeader);
+      }
+      if (
+        navEl?.shadowRoot &&
+        !navEl._headerOffsetShadowObserved &&
+        typeof MutationObserver !== "undefined"
+      ) {
+        navEl._headerOffsetShadowObserved = true;
+        const mo = new MutationObserver(() => {
+          bindSiteHeaderObserver();
+          onSync();
+        });
+        mo.observe(navEl.shadowRoot, { childList: true });
+      }
+    };
+
+    bindSiteHeaderObserver();
+    if (typeof customElements !== "undefined") {
+      customElements.whenDefined("esa-navbar").then(bindSiteHeaderObserver);
+    }
+  }
+}
+
 export async function mountOrUpdateCatalogPage(
   container,
   pathname,
@@ -266,11 +391,10 @@ export async function mountOrUpdateCatalogPage(
 ) {
   let browserEl = container.querySelector("stac-browser");
   const targetInternalPath = toInternalBrowserPath(pathname);
-  const query = new URLSearchParams(window.location.search);
-  const isEmbed = query.get("embed") === "true";
 
   if (browserEl) {
-    browserEl.style.setProperty("--sb-header-margin", isEmbed ? "0px" : "140px");
+    ensureHeaderOffsetSync();
+    syncStacHeaderOffset(browserEl);
     if (browserEl._currentInternalPath !== targetInternalPath) {
       browserEl._currentInternalPath = targetInternalPath;
       browserEl._navigatingProgrammatically = true;
@@ -285,6 +409,11 @@ export async function mountOrUpdateCatalogPage(
 
   container.innerHTML = `<div class="catalog-page-wrapper"></div>`;
   const wrapper = container.querySelector(".catalog-page-wrapper");
+
+  const { headerMargin, sidebarOffset, isSticky, isHeaderStuck } =
+    computeHeaderOffsets();
+  const marginVal = `${headerMargin}px`;
+  const sidebarVal = `${sidebarOffset}px`;
 
   browserEl = document.createElement("stac-browser");
   browserEl.setAttribute("url", CONFIG.catalogUrl);
@@ -307,9 +436,14 @@ export async function mountOrUpdateCatalogPage(
       "--sb-header-hover-color: #000000",
       "--sb-header-text-shadow: none",
       "--sb-header-button-background: transparent",
-      `--sb-header-margin: ${isEmbed ? "0px" : "140px"}`,
+      `--sb-header-margin: ${marginVal}`,
+      `--osc-sidebar-top-offset: ${sidebarVal}`,
     ].join("; ")
   );
+  browserEl._lastHeaderMargin = marginVal;
+  browserEl._lastSidebarOffset = sidebarVal;
+  browserEl.classList.toggle("has-sticky-navbar", isSticky);
+  browserEl.classList.toggle("is-header-stuck", isHeaderStuck);
 
   browserEl.config = {
     catalogUrl: CONFIG.catalogUrl,
@@ -456,6 +590,8 @@ export async function mountOrUpdateCatalogPage(
 
   wrapper.appendChild(browserEl);
   injectShadowEnhancements(browserEl);
+  ensureHeaderOffsetSync();
+  syncStacHeaderOffset(browserEl);
 
   const notifyReady = () => {
     if (window.parent && window.parent !== window) {
