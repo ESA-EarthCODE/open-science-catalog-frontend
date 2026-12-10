@@ -623,22 +623,17 @@
       };
 
       /**
-       * Generates CQL filters for text search
+       * Generates CQL filters for text search (case-insensitive via CQL2 casei)
        */
       const getCqlTextFilters = (text, fields) => {
         if (!text) return "";
         const esc = text.replace(/'/g, "''");
-        const variations = [
-          ...new Set([
-            esc,
-            esc.toLowerCase(),
-            esc.charAt(0).toUpperCase() + esc.slice(1),
-          ]),
-        ];
-        const fieldFilters = fields.flatMap((f) =>
-          variations.map((v) => `${f} LIKE '%${v}%'`)
+        const fieldFilters = fields.map(
+          (f) => `casei(${f}) LIKE casei('%${esc}%')`
         );
-        return `(${fieldFilters.join(" OR ")})`;
+        return fieldFilters.length === 1
+          ? fieldFilters[0]
+          : `(${fieldFilters.join(" OR ")})`;
       };
 
       /**
@@ -755,8 +750,9 @@
 
           // Keywords Filter
           const kwText = filters["keywords"]?.stringifiedState;
-          if (kwText) {
-            cql.push(`keywords LIKE '%${kwText}%'`);
+          const kwCql = getCqlTextFilters(kwText, ["keywords"]);
+          if (kwCql) {
+            cql.push(kwCql);
           }
 
           // Type Filter (Product or Workflow)
