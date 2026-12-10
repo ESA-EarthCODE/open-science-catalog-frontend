@@ -1088,6 +1088,10 @@ test.describe("Open Science Catalogue Frontend", () => {
     await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
 
     // 1. Freetext search with lowercase "harp"
+    capturedRequests.length = 0;
+    const freetextResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("casei")
+    );
     await page.evaluate(() => {
       const el = document.querySelector("#itemfilter");
       const res = el.externalFilter([], {
@@ -1095,8 +1099,12 @@ test.describe("Open Science Catalogue Frontend", () => {
       });
       return res.fetchFn(res.url);
     });
+    await freetextResponsePromise;
 
-    const freetextReq = capturedRequests.at(-1);
+    const freetextReq = capturedRequests.find((u) =>
+      (u.searchParams.get("filter") || "").includes("casei('%harp%')")
+    );
+    expect(freetextReq).toBeTruthy();
     expect(freetextReq.searchParams.get("filter-lang")).toBe("cql2-text");
     expect(freetextReq.searchParams.get("filter")).toBe(
       "(casei(title) LIKE casei('%harp%') OR casei(description) LIKE casei('%harp%') OR casei(keywords) LIKE casei('%harp%'))"
@@ -1104,6 +1112,10 @@ test.describe("Open Science Catalogue Frontend", () => {
     await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
 
     // 2. Keywords text filter with mixed case & single quote escaping
+    capturedRequests.length = 0;
+    const kwResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("Ocean")
+    );
     await page.evaluate(() => {
       const el = document.querySelector("#itemfilter");
       const res = el.externalFilter([], {
@@ -1111,15 +1123,28 @@ test.describe("Open Science Catalogue Frontend", () => {
       });
       return res.fetchFn(res.url);
     });
+    await kwResponsePromise;
 
-    const kwReq = capturedRequests.at(-1);
+    const kwReq = capturedRequests.find((u) =>
+      (u.searchParams.get("filter") || "").includes("Ocean''s")
+    );
+    expect(kwReq).toBeTruthy();
     expect(kwReq.searchParams.get("filter-lang")).toBe("cql2-text");
     expect(kwReq.searchParams.get("filter")).toBe(
       "casei(keywords) LIKE casei('%Ocean''s%')"
     );
 
     // 3. All other filters combined: Type, Categories, Spatial, datetime, updated, sortby
+    const sortResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("sortby=-updated")
+    );
     await page.selectOption("#sort-select", "-updated");
+    await sortResponsePromise;
+
+    capturedRequests.length = 0;
+    const combinedResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("HaRp")
+    );
     await page.evaluate(() => {
       const el = document.querySelector("#itemfilter");
       const res = el.externalFilter([], {
@@ -1133,8 +1158,12 @@ test.describe("Open Science Catalogue Frontend", () => {
       });
       return res.fetchFn(res.url);
     });
+    await combinedResponsePromise;
 
-    const combinedReq = capturedRequests.at(-1);
+    const combinedReq = capturedRequests.find((u) =>
+      (u.searchParams.get("filter") || "").includes("HaRp")
+    );
+    expect(combinedReq).toBeTruthy();
     const combinedFilter = combinedReq.searchParams.get("filter");
     expect(combinedReq.searchParams.get("filter-lang")).toBe("cql2-text");
     expect(combinedReq.searchParams.get("bbox")).toBe("-10.0000,35.0000,25.0000,60.0000");
