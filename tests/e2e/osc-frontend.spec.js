@@ -1024,4 +1024,168 @@ test.describe("Open Science Catalogue Frontend", () => {
       expect(emb.sidebarOffsetVar).toBe("0px");
     }
   });
+
+  test("uses case-insensitive CQL2 casei() for text and keywords search and preserves all other filters on /search.html", async ({
+    page,
+  }) => {
+    const capturedRequests = [];
+    const mockCatalogUrl = "https://mock-catalog.test";
+    const mockApiUrl = "https://mock-stac-api.test";
+
+    await page.route(`${mockCatalogUrl}/**`, async (route) => {
+      const url = route.request().url();
+      const headers = { "access-control-allow-origin": "*" };
+      if (url.endsWith("/themes/catalog.json")) {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers,
+          body: JSON.stringify({
+            links: [
+              { rel: "child", href: `${mockCatalogUrl}/themes/oceans/catalog.json`, title: "Oceans" },
+            ],
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers,
+        body: JSON.stringify({ links: [] }),
+      });
+    });
+
+    await page.route(`${mockApiUrl}/collections**`, async (route) => {
+      const reqUrl = new URL(route.request().url());
+      capturedRequests.push(reqUrl);
+      const filter = reqUrl.searchParams.get("filter") || "";
+      const collections = [];
+      if (!filter.includes("LIKE") || filter.toLowerCase().includes("casei('%harp%')")) {
+        collections.push({
+          id: "harp-software",
+          title: "HARP software",
+          description: "Atmospheric data harmonization toolkit.",
+          keywords: ["workflow", "theme_oceans", "HARP"],
+          extent: { temporal: { interval: [["2020-01-01T00:00:00Z", null]] } },
+          created: "2024-01-01T00:00:00Z",
+          updated: "2024-06-01T00:00:00Z",
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({
+          collections,
+          numberMatched: collections.length,
+          links: [],
+        }),
+      });
+    });
+
+    const initialSettledResponse = page.waitForResponse(
+      (res) =>
+        res.url().includes(`${mockApiUrl}/collections`) &&
+        res.url().includes("updated")
+    );
+    await page.goto(
+      `/search.html?baseUrl=${encodeURIComponent(mockCatalogUrl)}&apiUrl=${encodeURIComponent(mockApiUrl)}`
+    );
+    await initialSettledResponse;
+
+    const itemFilter = page.locator("eox-itemfilter#itemfilter");
+    await expect(itemFilter).toHaveClass(/ready/, { timeout: 15000 });
+    await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
+
+    // 1. UI freetext search input with lowercase "harp"
+    capturedRequests.length = 0;
+    const freetextResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("casei")
+    );
+    const searchInput = page.getByPlaceholder(
+      "Search in titles, descriptions and keywords"
+    );
+    await searchInput.fill("harp");
+    await searchInput.dispatchEvent("input");
+    await freetextResponsePromise;
+
+    const freetextReq = capturedRequests.find((u) =>
+      (u.searchParams.get("filter") || "").includes("casei('%harp%')")
+    );
+    expect(freetextReq).toBeTruthy();
+    expect(freetextReq.searchParams.get("filter-lang")).toBe("cql2-text");
+    expect(freetextReq.searchParams.get("filter")).toContain(
+      "(casei(title) LIKE casei('%harp%') OR casei(description) LIKE casei('%harp%') OR casei(keywords) LIKE casei('%harp%'))"
+    );
+    await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
+
+    // 2. Keywords text filter with mixed case & single quote escaping
+    capturedRequests.length = 0;
+    const kwResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("Ocean")
+    );
+    await page.evaluate(() => {
+      const el = document.querySelector("#itemfilter");
+      const res = el.externalFilter([], {
+        keywords: { stringifiedState: "Ocean's" },
+      });
+      return res.fetchFn(res.url);
+    });
+    await kwResponsePromise;
+
+    const kwReq = capturedRequests.find((u) =>
+      (u.searchParams.get("filter") || "").includes("Ocean''s")
+    );
+    expect(kwReq).toBeTruthy();
+    expect(kwReq.searchParams.get("filter-lang")).toBe("cql2-text");
+    expect(kwReq.searchParams.get("filter")).toBe(
+      "casei(keywords) LIKE casei('%Ocean''s%')"
+    );
+
+    // 3. All other filters combined: Type, Categories, Spatial, datetime, updated, sortby
+    const sortResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("sortby=-updated")
+    );
+    await page.selectOption("#sort-select", "-updated");
+    await sortResponsePromise;
+
+    capturedRequests.length = 0;
+    const combinedResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("HaRp")
+    );
+    await page.evaluate(() => {
+      const el = document.querySelector("#itemfilter");
+      const res = el.externalFilter([], {
+        "title|description|keywords": { stringifiedState: "HaRp" },
+        keywords: { stringifiedState: "Atmosphere" },
+        "osc:type": { state: { Workflow: true, Product: false } },
+        themes: { state: { Oceans: true } },
+        geometry: { state: [-10, 35, 25, 60] },
+        datetime: { state: { min: "2021-01-01", max: "2023-12-31" } },
+        updated: { state: { min: "2024-01-01", max: "2024-12-31" } },
+      });
+      return res.fetchFn(res.url);
+    });
+    await combinedResponsePromise;
+
+    const combinedReq = capturedRequests.find((u) =>
+      (u.searchParams.get("filter") || "").includes("HaRp")
+    );
+    expect(combinedReq).toBeTruthy();
+    const combinedFilter = combinedReq.searchParams.get("filter");
+    expect(combinedReq.searchParams.get("filter-lang")).toBe("cql2-text");
+    expect(combinedReq.searchParams.get("bbox")).toBe("-10.0000,35.0000,25.0000,60.0000");
+    expect(combinedReq.searchParams.get("datetime")).toBe(
+      "2021-01-01T00:00:00.000Z/2023-12-31T00:00:00.000Z"
+    );
+    expect(combinedReq.searchParams.get("sortby")).toBe("-updated");
+    expect(combinedFilter).toContain(
+      "(casei(title) LIKE casei('%HaRp%') OR casei(description) LIKE casei('%HaRp%') OR casei(keywords) LIKE casei('%HaRp%'))"
+    );
+    expect(combinedFilter).toContain("casei(keywords) LIKE casei('%Atmosphere%')");
+    expect(combinedFilter).toContain("keywords LIKE '%workflow%'");
+    expect(combinedFilter).toContain("(keywords LIKE '%theme_oceans%')");
+    expect(combinedFilter).toContain("updated >= '2024-01-01T00:00:00.000Z'");
+    expect(combinedFilter).toContain("updated <= '2024-12-31T00:00:00.000Z'");
+  });
 });
