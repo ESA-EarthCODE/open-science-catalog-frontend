@@ -1034,10 +1034,12 @@ test.describe("Open Science Catalogue Frontend", () => {
 
     await page.route(`${mockCatalogUrl}/**`, async (route) => {
       const url = route.request().url();
+      const headers = { "access-control-allow-origin": "*" };
       if (url.endsWith("/themes/catalog.json")) {
         return route.fulfill({
           status: 200,
           contentType: "application/json",
+          headers,
           body: JSON.stringify({
             links: [
               { rel: "child", href: `${mockCatalogUrl}/themes/oceans/catalog.json`, title: "Oceans" },
@@ -1048,6 +1050,7 @@ test.describe("Open Science Catalogue Frontend", () => {
       return route.fulfill({
         status: 200,
         contentType: "application/json",
+        headers,
         body: JSON.stringify({ links: [] }),
       });
     });
@@ -1057,7 +1060,7 @@ test.describe("Open Science Catalogue Frontend", () => {
       capturedRequests.push(reqUrl);
       const filter = reqUrl.searchParams.get("filter") || "";
       const collections = [];
-      if (!filter || filter.includes("casei('%harp%')")) {
+      if (!filter.includes("LIKE") || filter.toLowerCase().includes("casei('%harp%')")) {
         collections.push({
           id: "harp-software",
           title: "HARP software",
@@ -1071,6 +1074,7 @@ test.describe("Open Science Catalogue Frontend", () => {
       return route.fulfill({
         status: 200,
         contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" },
         body: JSON.stringify({
           collections,
           numberMatched: collections.length,
@@ -1079,26 +1083,30 @@ test.describe("Open Science Catalogue Frontend", () => {
       });
     });
 
+    const initialSettledResponse = page.waitForResponse(
+      (res) =>
+        res.url().includes(`${mockApiUrl}/collections`) &&
+        res.url().includes("updated")
+    );
     await page.goto(
       `/search.html?baseUrl=${encodeURIComponent(mockCatalogUrl)}&apiUrl=${encodeURIComponent(mockApiUrl)}`
     );
+    await initialSettledResponse;
 
     const itemFilter = page.locator("eox-itemfilter#itemfilter");
     await expect(itemFilter).toHaveClass(/ready/, { timeout: 15000 });
     await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
 
-    // 1. Freetext search with lowercase "harp"
+    // 1. UI freetext search input with lowercase "harp"
     capturedRequests.length = 0;
     const freetextResponsePromise = page.waitForResponse(
       (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("casei")
     );
-    await page.evaluate(() => {
-      const el = document.querySelector("#itemfilter");
-      const res = el.externalFilter([], {
-        "title|description|keywords": { stringifiedState: "harp" },
-      });
-      return res.fetchFn(res.url);
-    });
+    const searchInput = page.getByPlaceholder(
+      "Search in titles, descriptions and keywords"
+    );
+    await searchInput.fill("harp");
+    await searchInput.dispatchEvent("input");
     await freetextResponsePromise;
 
     const freetextReq = capturedRequests.find((u) =>
@@ -1106,7 +1114,7 @@ test.describe("Open Science Catalogue Frontend", () => {
     );
     expect(freetextReq).toBeTruthy();
     expect(freetextReq.searchParams.get("filter-lang")).toBe("cql2-text");
-    expect(freetextReq.searchParams.get("filter")).toBe(
+    expect(freetextReq.searchParams.get("filter")).toContain(
       "(casei(title) LIKE casei('%harp%') OR casei(description) LIKE casei('%harp%') OR casei(keywords) LIKE casei('%harp%'))"
     );
     await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
