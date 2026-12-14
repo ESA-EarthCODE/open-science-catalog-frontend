@@ -79,6 +79,12 @@ export class OscFairAssessment extends HTMLElement {
     });
   }
 
+  connectedCallback() {
+    if (!this._chartSpec || !this._chartData) {
+      this.hidden = true;
+    }
+  }
+
   set stac(collection) {
     this._stac = collection;
     this._expandedGroups.clear();
@@ -87,6 +93,7 @@ export class OscFairAssessment extends HTMLElement {
       this._chartData = null;
       this._metricsList = [];
       this.innerHTML = "";
+      this.hidden = true;
       return;
     }
     this._computeChart(collection);
@@ -478,9 +485,11 @@ export class OscFairAssessment extends HTMLElement {
   render() {
     if (!this._chartSpec || !this._chartData) {
       this.innerHTML = "";
+      this.hidden = true;
       return;
     }
 
+    this.hidden = false;
     const aboutPageUrl = `${CONFIG.pathPrefix || "/"}about`;
 
     this.innerHTML = `

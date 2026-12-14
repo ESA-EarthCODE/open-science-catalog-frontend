@@ -18,6 +18,7 @@ export class OscDataAccess extends HTMLElement {
         e.preventDefault();
         const browserEl = document.querySelector("stac-browser");
         const itemsEl =
+          browserEl?.shadowRoot?.querySelector('[part~="items"] .items') ||
           browserEl?.shadowRoot?.querySelector('[part~="items"]') ||
           document.querySelector(".items-container") ||
           document.querySelector(".items");
@@ -26,6 +27,12 @@ export class OscDataAccess extends HTMLElement {
         }
       }
     });
+  }
+
+  connectedCallback() {
+    if (!this._isOscProduct()) {
+      this.hidden = true;
+    }
   }
 
   set stac(value) {
@@ -249,9 +256,11 @@ export class OscDataAccess extends HTMLElement {
   render() {
     if (!this._isOscProduct()) {
       this.innerHTML = "";
+      this.hidden = true;
       return;
     }
 
+    this.hidden = false;
     const childCatalogs = this._childCatalogs();
     const accessLinks = this._accessLinks(childCatalogs);
     const itemsCount = this._itemsCount();
