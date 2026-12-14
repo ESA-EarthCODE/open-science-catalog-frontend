@@ -735,6 +735,26 @@
         });
         itemFilterEl.classList.add("ready");
 
+        const isDefaultRange = (filter, defaultMin, defaultMax) => {
+          if (!filter?.state) return true;
+          const { min, max } = filter.state;
+          if (
+            (min === undefined || min === null) &&
+            (max === undefined || max === null)
+          ) {
+            return true;
+          }
+          if (filter.dirty === false) return true;
+          if (filter.dirty === true) return false;
+          const toDay = (v) => {
+            if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+            const d = new Date(v);
+            if (isNaN(d.getTime())) return null;
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          };
+          return toDay(min) === defaultMin && toDay(max) === defaultMax;
+        };
+
         itemFilterEl.externalFilter = (input, filters) => {
           const params = new URLSearchParams();
           const cql = [];
@@ -814,23 +834,15 @@
           }
 
           // Temporal Filter (Observation Date Range)
-          const temp = filters["datetime"]?.state;
-          if (
-            temp &&
-            ((temp.min !== undefined && temp.min !== null) ||
-              (temp.max !== undefined && temp.max !== null))
-          ) {
+          if (!isDefaultRange(filters["datetime"], "1958-01-01", today)) {
+            const temp = filters["datetime"].state;
             const iso = (v) => (v ? new Date(v).toISOString() : "..");
             params.set("datetime", `${iso(temp.min)}/${iso(temp.max)}`);
           }
 
           // Publication / Update Date Filter
-          const updFilter = filters["updated"]?.state;
-          if (
-            updFilter &&
-            ((updFilter.min !== undefined && updFilter.min !== null) ||
-              (updFilter.max !== undefined && updFilter.max !== null))
-          ) {
+          if (!isDefaultRange(filters["updated"], "2020-01-01", today)) {
+            const updFilter = filters["updated"].state;
             if (updFilter.min) {
               cql.push(`updated >= '${new Date(updFilter.min).toISOString()}'`);
             }
