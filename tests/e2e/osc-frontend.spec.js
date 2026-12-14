@@ -452,6 +452,82 @@ test.describe("Open Science Catalogue Frontend", () => {
     await expect(page.locator("#esa-footer")).toBeHidden();
   });
 
+  test("keeps FAIR Assessment chart and category cards free of overlap and horizontal clipping across desktop and mobile viewports", async ({
+    page,
+  }) => {
+    const measureFairGeometry = async () => {
+      return await page.evaluate(() => {
+        const browser = document.querySelector("stac-browser");
+        const intro = browser?.shadowRoot?.querySelector("section.intro");
+        const fair = document.querySelector("osc-fair-assessment .fair-assessment");
+        const chartContainer = document.querySelector("osc-fair-assessment .chart-container");
+        const infoBtn = document.querySelector("osc-fair-assessment .fair-info-btn");
+        const table = document.querySelector("osc-fair-assessment .fair-table");
+        const rect = (el) => {
+          if (!el) return null;
+          const b = el.getBoundingClientRect();
+          return {
+            top: Math.round(b.top),
+            bottom: Math.round(b.bottom),
+            left: Math.round(b.left),
+            right: Math.round(b.right),
+            width: Math.round(b.width),
+            height: Math.round(b.height),
+          };
+        };
+        const boxesOverlap = (a, b) =>
+          a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const introBox = rect(intro);
+        const chartBox = rect(chartContainer);
+        const infoBox = rect(infoBtn);
+        const tableBox = rect(table);
+        return {
+          introBox,
+          chartBox,
+          infoBox,
+          tableBox,
+          overlapsIntro: boxesOverlap(chartBox, introBox),
+          overlapsTable: boxesOverlap(chartBox, tableBox),
+          infoOverlapsTable: boxesOverlap(infoBox, tableBox),
+          tableScrollWidth: table?.scrollWidth ?? 0,
+          tableClientWidth: table?.clientWidth ?? 0,
+          fairOverflow: fair ? fair.scrollWidth > fair.clientWidth + 1 : false,
+        };
+      });
+    };
+
+    // 1. Medium 2-column desktop (1100px): stacks chart above category list inside right column
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto("/products/test-ocean-product/collection");
+    await expect(page.locator("osc-fair-assessment .fair-assessment")).toBeVisible({
+      timeout: 15000,
+    });
+
+    const at1100 = await measureFairGeometry();
+    expect(at1100.overlapsIntro).toBe(false);
+    expect(at1100.overlapsTable).toBe(false);
+    expect(at1100.infoOverlapsTable).toBe(false);
+    expect(at1100.tableBox.top).toBeGreaterThanOrEqual(at1100.chartBox.bottom);
+    expect(at1100.tableScrollWidth).toBeLessThanOrEqual(at1100.tableClientWidth + 1);
+
+    // 2. Wide 2-column desktop (1440px): places chart and category list side-by-side cleanly
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const at1440 = await measureFairGeometry();
+    expect(at1440.overlapsIntro).toBe(false);
+    expect(at1440.overlapsTable).toBe(false);
+    expect(at1440.infoOverlapsTable).toBe(false);
+    expect(at1440.tableBox.left).toBeGreaterThanOrEqual(at1440.chartBox.right);
+    expect(at1440.tableScrollWidth).toBeLessThanOrEqual(at1440.tableClientWidth + 1);
+
+    // 3. Narrow mobile (375px): fits within viewport without horizontal overflow
+    await page.setViewportSize({ width: 375, height: 812 });
+    const at375 = await measureFairGeometry();
+    expect(at375.overlapsTable).toBe(false);
+    expect(at375.infoOverlapsTable).toBe(false);
+    expect(at375.fairOverflow).toBe(false);
+    expect(at375.tableScrollWidth).toBeLessThanOrEqual(at375.tableClientWidth + 1);
+  });
+
   test("embeds <stac-browser> web component at /catalog and renders root catalog", async ({
     page,
   }) => {
