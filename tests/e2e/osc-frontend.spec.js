@@ -1071,6 +1071,19 @@ test.describe("Open Science Catalogue Frontend", () => {
           updated: "2024-06-01T00:00:00Z",
         });
       }
+      if (
+        !filter.includes("updated") &&
+        (!filter.includes("LIKE") || filter.toLowerCase().includes("casei('%agricem_ds_italy%')"))
+      ) {
+        collections.push({
+          id: "agricemdsitaly",
+          title: "AgriCEM_DS_Italy",
+          description: "Representative dataset of the AgriCEM project.",
+          keywords: ["product", "theme_land", "project_agricem"],
+          extent: { temporal: { interval: [["2025-05-04T00:00:00Z", "2025-10-12T00:00:00Z"]] } },
+          created: "2026-10-08T15:29:17Z",
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -1086,7 +1099,7 @@ test.describe("Open Science Catalogue Frontend", () => {
     const initialSettledResponse = page.waitForResponse(
       (res) =>
         res.url().includes(`${mockApiUrl}/collections`) &&
-        res.url().includes("updated")
+        res.url().includes("sortby=%2Btitle")
     );
     await page.goto(
       `/search.html?baseUrl=${encodeURIComponent(mockCatalogUrl)}&apiUrl=${encodeURIComponent(mockApiUrl)}`
@@ -1095,7 +1108,11 @@ test.describe("Open Science Catalogue Frontend", () => {
 
     const itemFilter = page.locator("eox-itemfilter#itemfilter");
     await expect(itemFilter).toHaveClass(/ready/, { timeout: 15000 });
-    await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
+    await expect(page.locator("#results .card-title")).toContainText(["HARP software", "AgriCEM_DS_Italy"]);
+
+    const initialReq = capturedRequests.find((u) => u.searchParams.has("sortby"));
+    expect(initialReq.searchParams.has("filter")).toBe(false);
+    expect(initialReq.searchParams.has("datetime")).toBe(false);
 
     // 1. UI freetext search input with lowercase "harp"
     capturedRequests.length = 0;
@@ -1114,10 +1131,21 @@ test.describe("Open Science Catalogue Frontend", () => {
     );
     expect(freetextReq).toBeTruthy();
     expect(freetextReq.searchParams.get("filter-lang")).toBe("cql2-text");
-    expect(freetextReq.searchParams.get("filter")).toContain(
+    expect(freetextReq.searchParams.get("filter")).toBe(
       "(casei(title) LIKE casei('%harp%') OR casei(description) LIKE casei('%harp%') OR casei(keywords) LIKE casei('%harp%'))"
     );
+    expect(freetextReq.searchParams.has("datetime")).toBe(false);
     await expect(page.locator("#results .card-title")).toContainText(["HARP software"]);
+
+    // 1b. UI freetext search for collection without `updated` property ("AgriCEM_DS_Italy")
+    capturedRequests.length = 0;
+    const agricemResponsePromise = page.waitForResponse(
+      (res) => res.url().includes(`${mockApiUrl}/collections`) && res.url().includes("AgriCEM_DS_Italy")
+    );
+    await searchInput.fill("AgriCEM_DS_Italy");
+    await searchInput.dispatchEvent("input");
+    await agricemResponsePromise;
+    await expect(page.locator("#results .card-title")).toContainText(["AgriCEM_DS_Italy"]);
 
     // 2. Keywords text filter with mixed case & single quote escaping
     capturedRequests.length = 0;
