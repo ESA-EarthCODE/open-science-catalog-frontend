@@ -55,6 +55,9 @@ export class OscProductHeader extends HTMLElement {
 
   connectedCallback() {
     document.addEventListener("click", this._onDocumentClick);
+    if (!this._isOscProduct()) {
+      this.hidden = true;
+    }
   }
 
   disconnectedCallback() {
@@ -409,9 +412,11 @@ export class OscProductHeader extends HTMLElement {
   render() {
     if (!this._isOscProduct()) {
       this.innerHTML = "";
+      this.hidden = true;
       return;
     }
 
+    this.hidden = false;
     const title = this._stac.title || this._stac.id || "";
     const rawType = this._stac["osc:type"] || "product";
     const oscType = rawType.charAt(0).toUpperCase() + rawType.slice(1);

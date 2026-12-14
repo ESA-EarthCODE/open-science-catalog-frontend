@@ -9,6 +9,12 @@ export class OscForumTopics extends HTMLElement {
     this._fetchId = 0;
   }
 
+  connectedCallback() {
+    if (!this._stac || this._stac.type !== "Collection" || !this._topicData) {
+      this.hidden = true;
+    }
+  }
+
   set stac(value) {
     const prevTitle = this._stac?.title;
     this._stac = value;
@@ -68,9 +74,11 @@ export class OscForumTopics extends HTMLElement {
   render() {
     if (!this._stac || this._stac.type !== "Collection" || !this._topicData) {
       this.innerHTML = "";
+      this.hidden = true;
       return;
     }
 
+    this.hidden = false;
     const discourseRoot = CONFIG.discourseRoot || "https://discourse-earthcode.eox.at";
     const topics = Array.isArray(this._topicData.topics) ? this._topicData.topics : [];
     const posts = Array.isArray(this._topicData.posts) ? this._topicData.posts : [];

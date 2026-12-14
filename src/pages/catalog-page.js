@@ -179,16 +179,15 @@ function injectShadowEnhancements(browserEl) {
       }
     });
 
-    // Move Items section into right panel below Data Access on product pages
-    if (browserEl.classList.contains("is-osc-product")) {
-      const meta = browserEl.shadowRoot.querySelector(".col.meta");
-      const items = browserEl.shadowRoot.querySelector(".col.items-container");
-      if (meta && items && items.parentElement !== meta) {
-        meta.appendChild(items);
-        items.style.gridColumn = "2";
-        items.style.width = "100%";
-        items.style.flex = "none";
-      }
+    if (
+      browserEl.classList.contains("is-osc-product") &&
+      typeof browserEl._applyProductItemsLayout === "function" &&
+      browserEl.shadowRoot.querySelector(".cc")
+    ) {
+      const hasItemsPart = Boolean(
+        browserEl.shadowRoot.querySelector('.cc [part~="items"]')
+      );
+      browserEl._applyProductItemsLayout(hasItemsPart);
     }
 
     const cardDates = browserEl.shadowRoot.querySelectorAll(".datetime small");
@@ -250,8 +249,15 @@ function injectShadowEnhancements(browserEl) {
       .share > .btn-group > a#popover-link-btn {
         border-radius: 0.25rem !important;
       }
-      .cc .col.meta > :not(slot) {
+      :host(.is-osc-product) .cc .col.meta > :not(slot) {
         grid-column: 1;
+        min-width: 0;
+      }
+      @media (min-width: 992px) {
+        :host(.is-osc-product.has-osc-items) #stac-browser .cc > .row {
+          --bs-gutter-x: 2.5rem;
+          align-items: flex-start;
+        }
       }
     `;
     browserEl.shadowRoot.appendChild(style);
@@ -475,19 +481,35 @@ export async function mountOrUpdateCatalogPage(
   const productHeader = document.createElement("osc-product-header");
   productHeader.setAttribute("slot", "root-before-content");
 
-  const dataAccess = document.createElement("osc-data-access");
-  dataAccess.setAttribute("slot", "view-catalog-meta-end");
-  dataAccess.className = "osc-slot-right";
-
   const fairAssessment = document.createElement("osc-fair-assessment");
-  fairAssessment.setAttribute("slot", "view-catalog-meta-end");
-  fairAssessment.className = "osc-slot-right";
+  const dataAccess = document.createElement("osc-data-access");
+
+  const rightCol = document.createElement("div");
+  rightCol.className = "osc-product-right-col";
+  rightCol.setAttribute("slot", "view-catalog-meta-end");
+  rightCol.hidden = true;
+  rightCol.append(fairAssessment, dataAccess);
 
   const forumTopics = document.createElement("osc-forum-topics");
   forumTopics.setAttribute("slot", "view-catalog-meta-end");
   forumTopics.className = "osc-slot-full";
 
-  browserEl.append(productHeader, fairAssessment, dataAccess, forumTopics);
+  const applyProductItemsLayout = (hasOscItems) => {
+    browserEl.classList.toggle("has-osc-items", hasOscItems);
+    const targetRightSlot = hasOscItems
+      ? "view-catalog-items-start"
+      : "view-catalog-meta-end";
+    if (rightCol.getAttribute("slot") !== targetRightSlot) {
+      rightCol.setAttribute("slot", targetRightSlot);
+    }
+    const targetForumSlot = hasOscItems ? "root-end" : "view-catalog-meta-end";
+    if (forumTopics.getAttribute("slot") !== targetForumSlot) {
+      forumTopics.setAttribute("slot", targetForumSlot);
+    }
+  };
+  browserEl._applyProductItemsLayout = applyProductItemsLayout;
+
+  browserEl.append(productHeader, rightCol, forumTopics);
 
   browserEl._currentInternalPath = targetInternalPath;
   let initialNavigationPending = targetInternalPath !== "/";
@@ -569,8 +591,18 @@ export async function mountOrUpdateCatalogPage(
     const isOscProduct =
       typeof stacData?.["osc:type"] === "string" &&
       stacData["osc:type"].toLowerCase() === "product";
+    const hasItemLinks =
+      Array.isArray(stacData?.links) &&
+      stacData.links.some((l) => l && (l.rel === "item" || l.rel === "items"));
+    const hasItemAssets = Boolean(
+      stacData?.item_assets &&
+        typeof stacData.item_assets === "object" &&
+        !Array.isArray(stacData.item_assets) &&
+        Object.keys(stacData.item_assets).length > 0
+    );
 
     browserEl.classList.toggle("is-osc-product", isOscProduct);
+    applyProductItemsLayout(isOscProduct && (hasItemLinks || hasItemAssets));
 
     productHeader.stacUrl = stacUrl;
     productHeader.stac = stacData;
@@ -579,6 +611,8 @@ export async function mountOrUpdateCatalogPage(
     dataAccess.stac = stacData;
 
     fairAssessment.stac = stacData;
+    rightCol.hidden = fairAssessment.hidden && dataAccess.hidden;
+
     forumTopics.stac = stacData;
   });
 

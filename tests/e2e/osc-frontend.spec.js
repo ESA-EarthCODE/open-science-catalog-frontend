@@ -1216,4 +1216,178 @@ test.describe("Open Science Catalogue Frontend", () => {
     expect(combinedFilter).toContain("updated >= '2024-01-01T00:00:00.000Z'");
     expect(combinedFilter).toContain("updated <= '2024-12-31T00:00:00.000Z'");
   });
+
+  test("eliminates layout holes on Product pages across FAIR/no-FAIR, tall-right/tall-left, and STAC Items states", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    const measureProductLayout = async () => {
+      return await page.evaluate(() => {
+        const browser = document.querySelector("stac-browser");
+        const shadow = browser?.shadowRoot;
+        const rect = (el) => {
+          if (!el) return null;
+          const b = el.getBoundingClientRect();
+          return {
+            top: Math.round(b.top),
+            bottom: Math.round(b.bottom),
+            left: Math.round(b.left),
+            right: Math.round(b.right),
+            width: Math.round(b.width),
+            height: Math.round(b.height),
+          };
+        };
+        const leftSections = [
+          ...(shadow?.querySelectorAll(".cc .col.meta > section") || []),
+        ].map((el) => ({
+          className: el.className,
+          box: rect(el),
+        }));
+        const fairEl = document.querySelector("osc-fair-assessment");
+        const dataAccessEl = document.querySelector("osc-data-access");
+        const forumEl = document.querySelector("osc-forum-topics");
+        const itemsSection = shadow?.querySelector('[part~="items"] .items');
+        return {
+          hasOscItems: browser?.classList.contains("has-osc-items") || false,
+          leftSections,
+          fairHidden: fairEl?.hidden ?? null,
+          fairDisplay: fairEl ? getComputedStyle(fairEl).display : null,
+          fairBox: rect(fairEl),
+          dataAccessHidden: dataAccessEl?.hidden ?? null,
+          dataAccessBox: rect(dataAccessEl),
+          itemsBox: rect(itemsSection),
+          forumHidden: forumEl?.hidden ?? null,
+          forumDisplay: forumEl ? getComputedStyle(forumEl).display : null,
+          forumBox: rect(forumEl),
+        };
+      });
+    };
+
+    // 1. Product WITH FAIR Assessment + Data Access
+    await page.goto("/products/test-ocean-product/collection");
+    const browserEl = page.locator("stac-browser");
+    await expect(browserEl).toHaveClass(/is-osc-product/, { timeout: 15000 });
+    await expect(page.locator("osc-fair-assessment .fair-assessment")).toBeVisible();
+    await expect(page.locator("osc-data-access .osc-data-access")).toBeVisible();
+    await expect(page.locator("osc-forum-topics .forum-topics")).toBeVisible();
+
+    const withFair = await measureProductLayout();
+    expect(withFair.fairHidden).toBe(false);
+    expect(withFair.dataAccessHidden).toBe(false);
+    expect(withFair.forumHidden).toBe(false);
+    expect(withFair.leftSections.length).toBeGreaterThanOrEqual(2);
+
+    // Left column sections stack flush with no mid-column holes
+    for (let i = 1; i < withFair.leftSections.length; i++) {
+      const gap =
+        withFair.leftSections[i].box.top - withFair.leftSections[i - 1].box.bottom;
+      expect(gap).toBeLessThanOrEqual(32);
+    }
+
+    // Right column aligns at top with intro and stacks Data Access directly below FAIR
+    expect(
+      Math.abs(withFair.fairBox.top - withFair.leftSections[0].box.top)
+    ).toBeLessThanOrEqual(4);
+    expect(withFair.dataAccessBox.top - withFair.fairBox.bottom).toBeLessThanOrEqual(8);
+
+    // Expand all FAIR categories to make right column taller than left column;
+    // left column sections must still remain tightly stacked with zero holes
+    const categoryHeaders = page.locator("osc-fair-assessment [data-category-key]");
+    const catCount = await categoryHeaders.count();
+    for (let i = 0; i < catCount; i++) {
+      await categoryHeaders.nth(i).click();
+    }
+    const tallRight = await measureProductLayout();
+    for (let i = 1; i < tallRight.leftSections.length; i++) {
+      const gap =
+        tallRight.leftSections[i].box.top - tallRight.leftSections[i - 1].box.bottom;
+      expect(gap).toBeLessThanOrEqual(32);
+    }
+
+    // Full-width forum topics sits below both columns
+    const maxColBottom = Math.max(
+      tallRight.leftSections[tallRight.leftSections.length - 1].box.bottom,
+      tallRight.dataAccessBox.bottom
+    );
+    expect(tallRight.forumBox.top).toBeGreaterThanOrEqual(maxColBottom - 2);
+    expect(tallRight.forumBox.width).toBeGreaterThan(
+      tallRight.leftSections[0].box.width + 200
+    );
+
+    // 2. Product WITHOUT FAIR Assessment: no empty grid hole at top-right
+    await page.goto("/products/test-ocean-product/collection_v1");
+    await expect(browserEl).toHaveClass(/is-osc-product/, { timeout: 15000 });
+    await expect(page.locator("osc-data-access .osc-data-access")).toBeVisible();
+
+    const withoutFair = await measureProductLayout();
+    expect(withoutFair.fairHidden).toBe(true);
+    expect(withoutFair.fairDisplay).toBe("none");
+    expect(
+      Math.abs(withoutFair.dataAccessBox.top - withoutFair.leftSections[0].box.top)
+    ).toBeLessThanOrEqual(4);
+
+    // 3. Product WITH STAC Items (rel="item") and failed forum fetch (empty forum hidden)
+    const mockProductWithItems = {
+      ...mockVersionedProductCollection,
+      id: "test-product-with-items",
+      title: "Test Product With Items",
+      links: [
+        ...mockVersionedProductCollection.links,
+        {
+          rel: "item",
+          href: `${CATALOG_BASE}/products/test-product-with-items/item-1.json`,
+          type: "application/geo+json",
+          title: "Granule Item 1",
+        },
+      ],
+    };
+    await page.route(
+      `${CATALOG_BASE}/products/test-product-with-items/collection.json`,
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(mockProductWithItems),
+        });
+      }
+    );
+    await page.route(
+      `${CATALOG_BASE}/products/test-product-with-items/item-1.json`,
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            type: "Feature",
+            stac_version: "1.0.0",
+            id: "item-1",
+            geometry: null,
+             properties: { datetime: "2024-01-01T00:00:00Z", title: "Granule Item 1" },
+            links: [],
+            assets: {},
+          }),
+        });
+      }
+    );
+    await page.route("https://discourse-earthcode.eox.at/**", async (route) => {
+      await route.fulfill({ status: 500, body: "Server error" });
+    });
+
+    await page.goto("/products/test-product-with-items/collection");
+    await expect(browserEl).toHaveClass(/has-osc-items/, { timeout: 15000 });
+    await expect(browserEl.getByText("Granule Item 1")).toBeVisible({ timeout: 15000 });
+
+    const withItems = await measureProductLayout();
+    expect(withItems.hasOscItems).toBe(true);
+    expect(withItems.fairHidden).toBe(true);
+    expect(withItems.forumHidden).toBe(true);
+    expect(withItems.forumDisplay).toBe("none");
+    expect(withItems.itemsBox).not.toBeNull();
+    // Data Access aligns with top of left column, and Items panel stacks directly below Data Access
+    expect(
+      Math.abs(withItems.dataAccessBox.top - withItems.leftSections[0].box.top)
+    ).toBeLessThanOrEqual(4);
+    expect(withItems.itemsBox.top - withItems.dataAccessBox.bottom).toBeLessThanOrEqual(16);
+  });
 });
