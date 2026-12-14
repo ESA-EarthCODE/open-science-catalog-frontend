@@ -277,7 +277,7 @@ export class OscFairAssessment extends HTMLElement {
       layer: [
         {
           data: { name: "myData" },
-          mark: { type: "arc", outerRadius: 108, innerRadius: 54, stroke: "#fff" },
+          mark: { type: "arc", outerRadius: 96, innerRadius: 48, stroke: "#fff" },
           encoding: {
             theta: { aggregate: "count", stack: true },
             color: {
@@ -306,7 +306,7 @@ export class OscFairAssessment extends HTMLElement {
         },
         {
           data: { name: "myData" },
-          mark: { type: "text", radius: 81, fill: "#fff", fontSize: 8.5, fontWeight: "bold" },
+          mark: { type: "text", radius: 72, fill: "#fff", fontSize: 8, fontWeight: "bold" },
           encoding: {
             theta: { field: "metric", aggregate: "count", stack: true },
             text: { field: "metricLabel", type: "nominal" },
@@ -315,7 +315,7 @@ export class OscFairAssessment extends HTMLElement {
         },
         {
           data: { name: "myData" },
-          mark: { type: "arc", outerRadius: 132, innerRadius: 104, stroke: "#fff" },
+          mark: { type: "arc", outerRadius: 118, innerRadius: 93, stroke: "#fff" },
           encoding: {
             theta: { field: "metric", aggregate: "count", stack: true },
             color: {
@@ -340,7 +340,7 @@ export class OscFairAssessment extends HTMLElement {
         },
         {
           data: { name: "categoryData" },
-          mark: { type: "text", radius: 118, fill: "#ffffff", fontSize: 16, fontWeight: "bold" },
+          mark: { type: "text", radius: 106, fill: "#ffffff", fontSize: 15, fontWeight: "bold" },
           encoding: {
             theta: { field: "count", type: "quantitative", stack: true },
             text: { field: "shortLabel", type: "nominal" },
@@ -349,7 +349,7 @@ export class OscFairAssessment extends HTMLElement {
         },
         {
           data: { name: "scoreData" },
-          mark: { type: "text", fontSize: 30, fontWeight: "bold", color: "#111" },
+          mark: { type: "text", fontSize: 28, fontWeight: "bold", color: "#111" },
           encoding: {
             text: { field: "label", type: "nominal" },
           },
