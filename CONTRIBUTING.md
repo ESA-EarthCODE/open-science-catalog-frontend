@@ -7,7 +7,7 @@ Thank you for contributing to the **ESA Open Science Catalogue (OSC) Frontend** 
 ## 1. Local Development & Verification
 
 ### Prerequisites
-- **Node.js 20+** and **npm**
+- **Node.js 24+** and **npm**
 - **Git** (required by `scripts/build-stac-browser.js` until `@radiantearth/stac-browser` v6.0.0 is published on npm)
 
 ### Commands
@@ -33,7 +33,7 @@ npm test
 ```bash
 docker build -t open-science-catalog-frontend .
 ```
-The multi-stage `Dockerfile` automatically runs `npm ci`, `npm run prepare:assets`, dynamic runtime-config injection, and `npm run build` inside `node:20-alpine` before copying the static bundle into `nginx-unprivileged`.
+The multi-stage `Dockerfile` automatically runs `npm ci`, `npm run prepare:assets`, dynamic runtime-config injection, and `npm run build` inside `node:24-alpine` before copying the static bundle into `nginx-unprivileged`.
 
 ---
 
