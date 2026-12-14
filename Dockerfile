@@ -18,7 +18,7 @@ RUN if [ "${DYNAMIC_CONFIG}" = "true" ]; then sed -i 's/<!--RC//;s/RC-->//' inde
 RUN npm run build
 
 
-FROM nginx/nginx-unprivileged:1.31.9-alpine
+FROM nginx/nginx-unprivileged:1.31.10-alpine
 ARG pathPrefix="/"
 
 USER root
