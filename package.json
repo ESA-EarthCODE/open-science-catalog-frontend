@@ -14,10 +14,10 @@
   },
   "$comment": "TODO: Once STAC Browser v6.0.0 is released on npm (radiantearth/stac-browser#1034), add '@radiantearth/stac-browser': '^6.0.0' to dependencies below. Until then, scripts/build-stac-browser.js builds <stac-browser> from the upstream draft PR #778 (branch 'use-as-component').",
   "dependencies": {
-    "@eox/esa-ui": "1.19.0"
+    "@eox/esa-ui": "1.19.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.2",
+    "@playwright/test": "^1.65.2",
     "vite": "^6.0.0",
     "vite-plugin-ejs": "^1.7.0",
     "yargs": "^18.0.0"
