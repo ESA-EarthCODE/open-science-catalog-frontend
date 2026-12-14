@@ -14,6 +14,30 @@ export const isSameNamespace = (doi, contextDoi) => {
   return false;
 };
 
+export const isCanonicalCollection = (stac, links) => {
+  const list = Array.isArray(links)
+    ? links
+    : Array.isArray(stac?.["osc:links"])
+      ? stac["osc:links"]
+      : Array.isArray(stac?.links)
+        ? stac.links
+        : [];
+  if (list.some((l) => l && l.rel === "is-version-of")) {
+    return false;
+  }
+  if (list.some((l) => l && l.rel === "has-version")) {
+    return true;
+  }
+  const hasExplicitVersion = Boolean(stac?.version || stac?.properties?.version);
+  const isDeprecated = Boolean(stac?.deprecated || stac?.properties?.deprecated);
+  if (!hasExplicitVersion && !isDeprecated) {
+    return list.some(
+      (l) => l && (l.rel === "latest-version" || l.rel === "version-history")
+    );
+  }
+  return false;
+};
+
 export const filterPublications = (pubs, contextDoi) => {
   if (!Array.isArray(pubs)) return [];
   return pubs.filter((item) => {
@@ -186,9 +210,7 @@ export default {
       }));
       stac["osc:links"] = rawLinks;
 
-      const isCanonical =
-        rawLinks.some((l) => l.rel === "has-version") &&
-        !rawLinks.some((l) => l.rel === "is-version-of");
+      const isCanonical = isCanonicalCollection(stac, rawLinks);
 
       const filteredLinks = [];
       for (const link of stac.links) {

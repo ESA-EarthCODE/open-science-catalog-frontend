@@ -1,5 +1,5 @@
 import CONFIG from "./merged-config.js";
-import { filterPublications } from "../config.js";
+import { filterPublications, isCanonicalCollection } from "../config.js";
 
 let initPromise = null;
 
@@ -35,9 +35,7 @@ export function ensureStacBrowserLoaded() {
         formatter: (value, field, spec, context) => {
           if (!value) return "";
           const links = context?.["osc:links"] || context?.links || [];
-          const isCanonical =
-            links.some((l) => l.rel === "has-version") &&
-            !links.some((l) => l.rel === "is-version-of");
+          const isCanonical = isCanonicalCollection(context, links);
           if (isCanonical) {
             spec.label = "Canonical DOI";
           } else if (context?.version) {
