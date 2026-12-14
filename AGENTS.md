@@ -39,7 +39,7 @@ npm test
   - Keep `filter_unconventional = false` in `cliff.toml` so non-conventional commits are never dropped from changelogs.
 - **Dependency Updates (`.github/dependabot.yml`):** Grouped low-noise Dependabot updates (`docker` weekly, `npm` minor/patch grouped monthly, `github-actions` grouped monthly).
 - **Workflows (`.github/workflows/`):**
-  - `ci.yml` — Runs Node 20 build + Playwright Chromium E2E tests on pushes to `main` and all PRs.
+  - `ci.yml` — Runs Node 24 build + Playwright Chromium E2E tests on pushes to `main` and all PRs.
   - `security.yml` — Runs `npm audit --omit=dev --audit-level=high` and Trivy container CVE scanning against the hardened `nginx-unprivileged` runtime image (`apk upgrade --no-cache`, uploading SARIF to GitHub Code Scanning and failing on fixable `HIGH`/`CRITICAL` CVEs) on `Dockerfile`/dependency changes, weekly Mondays 06:00 UTC, and `workflow_dispatch`.
   - `deploy-testing.yml` — Triggered by adding the `deploy:testing` label on a PR (or `workflow_dispatch`). Pushes `ghcr.io/esa-earthcode/open-science-catalog-frontend:testing-<unix-timestamp>` for the shared internal Testing environment (GitHub Pages previews are not used).
   - `release.yml` — Manual `workflow_dispatch` on `main` or `hotfix/*`:
