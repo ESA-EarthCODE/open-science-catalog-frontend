@@ -1,4 +1,5 @@
 import CONFIG from "../merged-config.js";
+import { isCanonicalCollection } from "../../config.js";
 import { escapeHtml, renderOscLink, ICONS } from "../utils/links.js";
 
 export class OscProductHeader extends HTMLElement {
@@ -108,10 +109,7 @@ export class OscProductHeader extends HTMLElement {
 
   _isCanonical() {
     if (!this._stac) return false;
-    const links = this._links();
-    const hasVersion = links.some((l) => l && l.rel === "has-version");
-    const isVersionOf = links.some((l) => l && l.rel === "is-version-of");
-    return hasVersion && !isVersionOf;
+    return isCanonicalCollection(this._stac, this._links());
   }
 
   _version() {

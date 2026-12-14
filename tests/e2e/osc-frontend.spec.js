@@ -602,6 +602,74 @@ test.describe("Open Science Catalogue Frontend", () => {
     await expect(versionHistoryLink).toHaveAttribute("target", "_blank");
   });
 
+  test("detects Canonical DOI and suppresses false Outdated banner when canonical collection uses latest-version without has-version", async ({
+    page,
+  }) => {
+    const mockCanonicalLatestOnly = {
+      type: "Collection",
+      stac_version: "1.0.0",
+      id: "test-canonical-latest-only",
+      title: "Test Canonical Latest-Only Product",
+      description: "Canonical product collection emitting latest-version and version-history without has-version.",
+      license: "CC-BY-4.0",
+      "osc:type": "product",
+      "osc:project": "ocean-health",
+      "sci:doi": "10.83395/test-latest-only-doi",
+      links: [
+        {
+          rel: "root",
+          href: `${CATALOG_BASE}/catalog.json`,
+          type: "application/json",
+        },
+        {
+          rel: "self",
+          href: `${CATALOG_BASE}/products/test-canonical-latest-only/collection.json`,
+          type: "application/json",
+        },
+        {
+          rel: "latest-version",
+          href: `${CATALOG_BASE}/products/test-canonical-latest-only/collection_v0.json`,
+          type: "application/json",
+          title: "Latest version",
+        },
+        {
+          rel: "version-history",
+          href: "https://api.test.datacite.org/dois/application/vnd.datacite.datacite+json/10.83395/test-latest-only-doi",
+          type: "application/vnd.datacite.datacite+json",
+          title: "Version History (DataCite JSON)",
+        },
+      ],
+    };
+
+    await page.route(
+      `${CATALOG_BASE}/products/test-canonical-latest-only/collection.json`,
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(mockCanonicalLatestOnly),
+        });
+      }
+    );
+
+    await page.goto("/products/test-canonical-latest-only/collection");
+    const browserEl = page.locator("stac-browser");
+    await expect(browserEl).toHaveClass(/is-osc-product/, { timeout: 15000 });
+
+    const header = page.locator("osc-product-header .osc-product-header");
+    await expect(header).toBeVisible();
+    await expect(header.locator(".doi-type-badge")).toHaveText("Canonical DOI");
+    await expect(browserEl.locator(".deprecation")).toHaveCount(0);
+
+    await header.locator(".info-btn").click();
+    const doiPopover = header.locator(".doi-popover-content");
+    await expect(doiPopover).toBeVisible();
+    await expect(doiPopover.getByRole("link", { name: "Version 0" })).toBeVisible();
+    await expect(
+      doiPopover.getByRole("link", { name: /Version History \(DataCite JSON\)/i })
+    ).toBeVisible();
+  });
+
   test("supports embed=true on /catalog to hide ESA chrome and reset header margin", async ({
     page,
   }) => {
